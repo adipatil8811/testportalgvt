@@ -69,7 +69,7 @@ class Config:
 
     # Teacher Admin Authentication Credentials
     ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
-    ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "12345")
+    ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD") # No fallback password for security
 
     # Demo Seed Flag (Default False in production)
     SEED_DEMO = os.getenv("SEED_DEMO", "false").lower() in ("true", "1", "yes")

@@ -1,6 +1,8 @@
 import os
 import json
 from flask import Flask, render_template, request, jsonify, send_from_directory
+from flask_wtf.csrf import CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 from sqlalchemy import text
 from config import Config
 from models import db
@@ -22,7 +24,15 @@ def create_app(config_class=Config):
         static_folder=os.path.join(BASE_DIR, "static"),
         static_url_path="/static"
     )
+    
+    # Configure ProxyFix for Vercel/Render reverse proxies
+    # This ensures HTTPS is correctly detected for secure cookies (Android Auth Fix)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+
     app.config.from_object(config_class)
+
+    # Enable CSRF Protection
+    csrf = CSRFProtect(app)
 
     # Initialize Database
     db.init_app(app)
@@ -202,32 +212,8 @@ def seed_initial_data():
 
         db.session.commit()
 
-class WSGIPrefixFix:
-    """WSGI Middleware ensuring standard PATH_INFO by stripping serverless entry point prefixes"""
-    def __init__(self, wsgi_app):
-        self.wsgi_app = wsgi_app
-
-    def __call__(self, environ, start_response):
-        environ["SCRIPT_NAME"] = ""
-        path = environ.get("PATH_INFO", "/") or "/"
-
-        for prefix in ("/api/index.py", "/api/index", "/api", "/index.py", "/app.py"):
-            if path == prefix or path == prefix + "/":
-                path = "/"
-                break
-            elif path.startswith(prefix + "/"):
-                path = path[len(prefix):]
-                break
-
-        if not path.startswith("/"):
-            path = "/" + path
-
-        environ["PATH_INFO"] = path
-        return self.wsgi_app(environ, start_response)
-
 # Create application instance for WSGI runners
 app = create_app()
-app.wsgi_app = WSGIPrefixFix(app.wsgi_app)
 handler = app
 application = app
 
