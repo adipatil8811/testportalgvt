@@ -1,9 +1,6 @@
 import os
 import json
-from flask import Flask, render_template, request, jsonify, send_from_directory
-from flask_wtf.csrf import CSRFProtect
-from werkzeug.middleware.proxy_fix import ProxyFix
-from sqlalchemy import text
+from flask import Flask, render_template, request, send_from_directory
 from config import Config
 from models import db
 from models.test import Test
@@ -12,27 +9,18 @@ from models.admin import AdminUser
 from routes import register_routes
 from utils.security import is_admin_authenticated
 from utils.helpers import format_date, generate_test_id, generate_question_id
-from services.link_service import get_base_url
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def create_app(config_class=Config):
-    """Flask Application Factory with Production Security & Serverless Support"""
+    """Flask Application Factory"""
     app = Flask(
         __name__,
         template_folder=os.path.join(BASE_DIR, "templates"),
         static_folder=os.path.join(BASE_DIR, "static"),
         static_url_path="/static"
     )
-    
-    # Configure ProxyFix for Vercel/Render reverse proxies
-    # This ensures HTTPS is correctly detected for secure cookies (Android Auth Fix)
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
-
     app.config.from_object(config_class)
-
-    # Enable CSRF Protection
-    csrf = CSRFProtect(app)
 
     # Initialize Database
     db.init_app(app)
@@ -40,63 +28,20 @@ def create_app(config_class=Config):
     # Register Blueprints
     register_routes(app)
 
-    # Health Check Endpoint
-    @app.route("/health", methods=["GET"])
-    def health_check():
-        """Public health check endpoint for monitoring & deployment validation"""
-        db_status = "connected"
-        db_healthy = True
-        try:
-            db.session.execute(text("SELECT 1"))
-        except Exception as e:
-            db_status = f"disconnected: {str(e)}"
-            db_healthy = False
-
-        status_code = 200 if db_healthy else 503
-        return jsonify({
-            "status": "ok" if db_healthy else "error",
-            "service": "Online Test Portal",
-            "institute": app.config.get("INSTITUTE_NAME", "GVT"),
-            "database": db_status,
-            "production": app.config.get("IS_PRODUCTION", False),
-        }), status_code
-
-    # Explicit Static Asset Delivery (Guarantees static file serving on Vercel)
+    # Explicit static files route to guarantee static delivery on Vercel
     @app.route("/static/<path:filename>")
     @app.route("/api/static/<path:filename>")
     @app.route("/api/index/static/<path:filename>")
     def custom_static(filename):
-        mimetype = None
-        lower_name = filename.lower()
-        if lower_name.endswith(".css"):
-            mimetype = "text/css"
-        elif lower_name.endswith(".js"):
-            mimetype = "application/javascript"
-        elif lower_name.endswith(".svg"):
-            mimetype = "image/svg+xml"
-        elif lower_name.endswith(".png"):
-            mimetype = "image/png"
-        elif lower_name.endswith((".jpg", ".jpeg")):
-            mimetype = "image/jpeg"
-        return send_from_directory(os.path.join(BASE_DIR, "static"), filename, mimetype=mimetype)
+        return send_from_directory(os.path.join(BASE_DIR, "static"), filename)
 
-    # Production Security Headers Middleware
-    @app.after_request
-    def set_security_headers(response):
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "SAMEORIGIN"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
-        return response
-
-    # Global Template Context & Filters
+    # Context Processors & Template Filters
     @app.context_processor
     def inject_globals():
         return {
             "is_admin": is_admin_authenticated(),
-            "app_url": get_base_url(),
+            "app_url": app.config.get("APP_URL", "http://localhost:5000"),
             "portal_name": app.config.get("PORTAL_NAME", "Online Test Portal"),
-            "institute_name": app.config.get("INSTITUTE_NAME", "GVT"),
         }
 
     @app.template_filter("format_date")
@@ -106,32 +51,35 @@ def create_app(config_class=Config):
     # Error Handlers
     @app.errorhandler(404)
     def page_not_found(e):
+        # If Vercel passed an unstripped serverless root path, route to home
+        raw_path = (request.path or "").rstrip("/")
+        if raw_path in ("", "/api", "/api/index", "/index", "/index.py", "/api/index.py"):
+            from routes.auth import index
+            return index()
         return render_template("errors/404.html"), 404
 
     @app.errorhandler(500)
     def internal_server_error(e):
         return render_template("errors/500.html"), 500
 
-    # Initialize Database Tables Safely
+    # Initialize Database Tables & Seed Demo Test if empty
     with app.app_context():
         try:
             db.create_all()
-            if app.config.get("SEED_DEMO", False):
-                seed_initial_data()
+            seed_initial_data()
         except Exception as err:
-            # Don't crash worker on ephemeral connection glitch
-            print("Database setup notice:", err)
+            print("DB init note:", err)
 
     return app
 
 def seed_initial_data():
-    """Seed initial sample test only when explicitly requested (SEED_DEMO=true)"""
+    """Seed initial sample test if database is fresh"""
     if Test.query.count() == 0:
         demo_test_id = "t_demo_science"
         sample_test = Test(
             test_id=demo_test_id,
             title="General Science & Physics Fundamentals",
-            description="Complete this 4-question assessment. Score 40% or higher to receive your verified Certificate of Achievement.",
+            description="Complete this 5-question assessment. Score 40% or higher to receive your verified Certificate of Achievement.",
             subject="Science",
             class_name="Class 10",
             duration=15,
@@ -214,8 +162,6 @@ def seed_initial_data():
 
 # Create application instance for WSGI runners
 app = create_app()
-handler = app
-application = app
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
