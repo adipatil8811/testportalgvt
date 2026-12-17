@@ -89,7 +89,7 @@ If the database is unreachable, `/health` returns HTTP 503 with the specific con
 ## 🧪 Step 5 — Production Workflow Checklist
 
 ### A. Teacher Workflow
-1. Open `https://testportalgvt.vercel.app/login`.
+1. Open `https://gvt-test-portal-gamma.vercel.app/login`.
 2. Sign in with your `ADMIN_PASSWORD`.
 3. Click **"➕ Create Test"**:
    - Add title, subject, instructions, passing percentage, and questions.
@@ -99,7 +99,7 @@ If the database is unreachable, `/health` returns HTTP 503 with the specific con
 
 ### B. Student Workflow
 1. Open the shareable test link on any mobile phone or computer:
-   `https://testportalgvt.vercel.app/test/<test_id>`
+'https://gvt-test-portal-gamma.vercel.app/'
 2. Fill in Name and Roll Number.
 3. Answer questions before the live countdown timer expires.
 4. Click **"Submit Assessment"**.
@@ -107,5 +107,5 @@ If the database is unreachable, `/health` returns HTTP 503 with the specific con
 6. If passing, click **"📥 Download Official PDF Certificate"**.
 
 ### C. Public Verification
-1. Open `https://testportalgvt.vercel.app/verify/<certificate_id>` (or scan the QR code on the PDF).
+1. Open `https://gvt-test-portal-gamma.vercel.app/verify/<certificate_id>` (or scan the QR code on the PDF).
 2. The page verifies the student's name, exam title, score, percentage, issue date, and authenticity status.
