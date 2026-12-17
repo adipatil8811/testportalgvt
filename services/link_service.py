@@ -2,8 +2,7 @@ import os
 import urllib.parse
 from flask import request, current_app
 
-PROD_URL = "https://testportalgvt.vercel.app"
-
+PROD_URL = "https://gvt-test-portal-gamma.vercel.app/"
 def get_base_url():
     """
     Returns the public base URL of the platform.
