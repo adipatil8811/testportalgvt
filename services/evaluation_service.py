@@ -1,12 +1,13 @@
+def _normalize_short_answer(value):
+    """Normalize short answers for case-insensitive, whitespace-tolerant matching."""
+    return " ".join(str(value or "").split()).casefold()
+
+
 def evaluate_test_submission(test, student_answers):
     """
     Server-side authoritative evaluation of student test answers.
-    Calculates marks, pass/fail status, and generates
-    detailed question review breakdown.
-    
-    :param test: Test model instance
-    :param student_answers: Dict mapping question_id -> string or list of strings
-    :return: Dict containing score, percentage, counts, and question review list
+    Short answers are matched against the configured correct answer
+    case-insensitively. Paragraph responses are never auto-awarded marks.
     """
     total_marks = sum(q.marks for q in test.questions) or 1
     score = 0.0
@@ -36,7 +37,6 @@ def evaluate_test_submission(test, student_answers):
                     is_correct = True
                 else:
                     incorrect_count += 1
-                    marks_obtained = 0.0
             else:
                 unanswered_count += 1
 
@@ -53,17 +53,26 @@ def evaluate_test_submission(test, student_answers):
                     is_correct = True
                 else:
                     incorrect_count += 1
-                    marks_obtained = 0.0
+            else:
+                unanswered_count += 1
+
+        elif q.question_type == "short-answer":
+            if is_answered:
+                if _normalize_short_answer(student_ans) == _normalize_short_answer(q.correct_answer):
+                    marks_obtained = float(q_marks)
+                    score += marks_obtained
+                    correct_count += 1
+                    is_correct = True
+                else:
+                    incorrect_count += 1
             else:
                 unanswered_count += 1
 
         else:
-            # Written / open response question
+            # Paragraph / long-form answers require human judgement.
+            # Never award marks merely because a response is non-empty.
             if is_answered:
-                marks_obtained = float(q_marks)
-                score += marks_obtained
-                correct_count += 1
-                is_correct = True
+                incorrect_count += 1
             else:
                 unanswered_count += 1
 
@@ -81,7 +90,6 @@ def evaluate_test_submission(test, student_answers):
         })
 
     score = round(score, 2)
-    # Format whole floats nicely (e.g. 8.0 -> 8)
     display_score = int(score) if score.is_integer() else score
 
     percentage = round((score / total_marks) * 100, 1) if total_marks > 0 else 0.0
