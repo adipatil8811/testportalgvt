@@ -45,6 +45,20 @@ class TestPlatformTestCase(unittest.TestCase):
         self.assertEqual(res["correctCount"], 4)
         self.assertEqual(res["incorrectCount"], 0)
 
+        # Short answers are matched case-insensitively and tolerate extra whitespace.
+        answers_case_insensitive = dict(answers_all_correct)
+        answers_case_insensitive["q_104"] = "  h2o  "
+        res_case_insensitive = evaluate_test_submission(test, answers_case_insensitive)
+        self.assertEqual(res_case_insensitive["score"], 5)
+        self.assertTrue(res_case_insensitive["questionReviews"][3]["isCorrect"])
+
+        # A non-empty but incorrect short answer must not receive marks.
+        answers_wrong_short = dict(answers_all_correct)
+        answers_wrong_short["q_104"] = "water"
+        res_wrong_short = evaluate_test_submission(test, answers_wrong_short)
+        self.assertEqual(res_wrong_short["score"], 4)
+        self.assertFalse(res_wrong_short["questionReviews"][3]["isCorrect"])
+
         # Test partial incorrect (incorrect answers get 0 marks)
         answers_partial = {
             "q_101": "Ampere",   # +1 (correct)
